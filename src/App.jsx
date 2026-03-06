@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, Legend, ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, PieChart, Pie, ScatterChart, Scatter, ZAxis } from "recharts";
 import TeamAnalyzer from "./TeamAnalyzer";
+import PokemonDetail, { DLC_INFO, isDLCPokemon } from "./PokemonDetail";
 import { P1 } from "./data/p1";
 import { P2 } from "./data/p2";
 import { P3 } from "./data/p3";
@@ -54,6 +55,8 @@ export default function App(){
   const [scatterX,setScatterX]=useState("atk");
   const [scatterY,setScatterY]=useState("spe");
   const [flagF,setFlagF]=useState(0);
+  const [dlcF,setDlcF]=useState(true);       // true = include DLC pokemon when filtering by game
+  const [detailMon,setDetailMon]=useState(null); // Pokemon object for detail modal, null = hidden
   const [p3sort,setP3sort]=useState("total");
   const [p3risk,setP3risk]=useState("");
   const [p3gen,setP3gen]=useState(0);
@@ -81,7 +84,7 @@ export default function App(){
     if(t1F)f=f.filter(p=>p.t1===t1F||p.t2===t1F);
     if(t2F)f=f.filter(p=>(p.t1===t1F&&p.t2===t2F)||(p.t1===t2F&&p.t2===t1F));
     if(roleF)f=f.filter(p=>p.rl===roleF);
-    if(gameF){const gi=GAMES.indexOf(gameF);f=f.filter(p=>p.gm[gi]==="1")}
+    if(gameF){const gi=GAMES.indexOf(gameF);f=f.filter(p=>p.gm[gi]==="1");if(!dlcF&&DLC_INFO[gameF]?.hasDLC){f=f.filter(p=>!isDLCPokemon(p,gameF))}}
     if(growthF)f=f.filter(p=>p.gr===growthF);
     if(rarityF>0)f=f.filter(p=>p.rt===rarityF);
     if(altF===1)f=f.filter(p=>p.alt===0);
@@ -93,9 +96,9 @@ export default function App(){
     if(flagF===4)f=f.filter(p=>p.fl&4);
     if(flagF===8)f=f.filter(p=>p.fl&8);
     return [...f].sort((a,b)=>{const av=a[sortCol]||0,bv=b[sortCol]||0;return typeof av==="string"?sortDir*av.localeCompare(bv):sortDir*(bv-av)});
-  },[debouncedSearch,genF,t1F,t2F,roleF,gameF,growthF,rarityF,altF,bstMin,bstMax,sortCol,sortDir,flagF]);
+  },[debouncedSearch,genF,t1F,t2F,roleF,gameF,growthF,rarityF,altF,bstMin,bstMax,sortCol,sortDir,flagF,dlcF]);
 
-  const clearFilters=()=>{setSearch("");setDebouncedSearch("");setGenF(0);setT1F("");setT2F("");setRoleF("");setGameF("");setGrowthF("");setRarityF(0);setAltF(0);setBstMin(0);setBstMax(999);setFlagF(0)};
+  const clearFilters=()=>{setSearch("");setDebouncedSearch("");setGenF(0);setT1F("");setT2F("");setRoleF("");setGameF("");setGrowthF("");setRarityF(0);setAltF(0);setBstMin(0);setBstMax(999);setFlagF(0);setDlcF(true)};
   const toggleSort=(col)=>{if(sortCol===col)setSortDir(d=>-d);else{setSortCol(col);setSortDir(-1)}};
   const toggleCompare=(id)=>setCompare(c=>c.includes(id)?c.filter(x=>x!==id):[...c,id].slice(-6));
 
@@ -130,7 +133,8 @@ export default function App(){
     <Sel value={t1F} onChange={setT1F}><option value="">All Types</option>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</Sel>
     {t1F&&<Sel value={t2F} onChange={setT2F}><option value="">+ Any 2nd</option>{TYPES.filter(t=>t!==t1F).map(t=><option key={t} value={t}>+ {t}</option>)}</Sel>}
     <Sel value={roleF} onChange={setRoleF}><option value="">All Roles</option>{ROLES.map(r=><option key={r} value={r}>{r}</option>)}</Sel>
-    <Sel value={gameF} onChange={setGameF}><option value="">All Games</option>{GAMES.map(g=><option key={g} value={g}>In {g}</option>)}</Sel>
+    <Sel value={gameF} onChange={v=>{setGameF(v);if(!DLC_INFO[v]?.hasDLC)setDlcF(true)}}><option value="">All Games</option>{GAMES.map(g=><option key={g} value={g}>In {g}</option>)}</Sel>
+    {gameF && DLC_INFO[gameF]?.hasDLC && <button onClick={()=>setDlcF(d=>!d)} style={{padding:"5px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:dlcF?"1px solid rgba(34,197,94,0.4)":"1px solid rgba(239,68,68,0.4)",background:dlcF?"rgba(34,197,94,0.12)":"rgba(239,68,68,0.12)",color:dlcF?"#22C55E":"#EF4444",transition:"all 0.2s",whiteSpace:"nowrap"}}>{dlcF?"✓ DLC Included":"✗ Base Game Only"}</button>}
     <Sel value={growthF} onChange={setGrowthF}><option value="">All Growth</option>{GROWTHS.map(g=><option key={g} value={g}>{g}</option>)}</Sel>
     <Sel value={rarityF} onChange={v=>setRarityF(+v)}><option value={0}>All Rarity</option>{[1,2,3,4,5].map(r=><option key={r} value={r}>Tier {r}</option>)}</Sel>
     <Sel value={altF} onChange={v=>setAltF(+v)}><option value={0}>All Forms</option><option value={1}>Base Only</option><option value={2}>Alts Only</option></Sel>
@@ -197,8 +201,8 @@ export default function App(){
                 {th("rl","Role",85)}{th("cr","CR",28)}{th("gc","Games",38)}{th("ht","Ht",30)}{th("wt","Wt",38)}{th("gr","Growth",70)}
               </tr></thead>
               <tbody>{filtered.slice(0,200).map(p=>(
-                <tr key={p.id} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:compare.includes(p.id)?"rgba(236,72,153,0.08)":"transparent"}}>
-                  <td style={{padding:"4px 3px",textAlign:"center"}}><button onClick={()=>toggleCompare(p.id)} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:compare.includes(p.id)?"#EC4899":"rgba(255,255,255,0.15)"}}>{compare.includes(p.id)?"★":"☆"}</button></td>
+                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:compare.includes(p.id)?"rgba(236,72,153,0.08)":"transparent",cursor:"pointer"}}>
+                  <td style={{padding:"4px 3px",textAlign:"center"}}><button onClick={(e)=>{e.stopPropagation();toggleCompare(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:compare.includes(p.id)?"#EC4899":"rgba(255,255,255,0.15)"}}>{compare.includes(p.id)?"★":"☆"}</button></td>
                   <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{p.id}</td>
                   <td style={{padding:"4px 3px",fontWeight:600,fontSize:10}}>{p.nm}</td>
                   <td style={{padding:"4px 2px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
@@ -284,8 +288,12 @@ export default function App(){
       {phase===4&&tab==="finder"&&<div>
         <Card accent={accent} title="Team Finder" sub="Select a game, then find the best Pokémon for team building with advanced filters">
           <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:16}}>
-            {GAMES.map(g=><Pill key={g} active={gameF===g} onClick={()=>setGameF(gameF===g?"":g)} color={accent}>{g}</Pill>)}
+            {GAMES.map(g=><Pill key={g} active={gameF===g} onClick={()=>{setGameF(gameF===g?"":g);if(!DLC_INFO[g]?.hasDLC)setDlcF(true)}} color={accent}>{g}</Pill>)}
           </div>
+          {gameF && DLC_INFO[gameF]?.hasDLC && <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,padding:"8px 12px",borderRadius:8,background:"rgba(139,92,246,0.08)",border:"1px solid rgba(139,92,246,0.15)"}}>
+            <span style={{fontSize:10,color:"#A78BFA"}}>DLC: {DLC_INFO[gameF].label}</span>
+            <button onClick={()=>setDlcF(d=>!d)} style={{padding:"3px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:dlcF?"1px solid rgba(34,197,94,0.4)":"1px solid rgba(239,68,68,0.4)",background:dlcF?"rgba(34,197,94,0.12)":"rgba(239,68,68,0.12)",color:dlcF?"#22C55E":"#EF4444",transition:"all 0.2s"}}>{dlcF?"✓ Include DLC":"✗ Base Game Only"}</button>
+          </div>}
           {gameF&&<div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:8,marginBottom:16}}>
               {TYPES.map(type=>{const count=filtered.filter(p=>p.t1===type||p.t2===type).length;return(
@@ -304,7 +312,7 @@ export default function App(){
               <table style={{width:"100%",fontSize:9,borderCollapse:"collapse"}}>
                 <thead><tr>{th("nm","Name")}<th style={{padding:"5px",opacity:0.4,fontSize:8,background:"#0e0e18",position:"sticky",top:0}}>Type</th>{th("bst","BST")}{th("rl","Role")}{th("spe","Speed")}{th("wk","Weak")}{th("rs","Resist")}</tr></thead>
                 <tbody>{filtered.slice(0,100).map(p=>(
-                  <tr key={p.id} style={{borderBottom:"1px solid rgba(255,255,255,0.02)"}}>
+                  <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",cursor:"pointer"}}>
                     <td style={{padding:"4px 5px",fontWeight:600}}>{p.nm}</td>
                     <td style={{padding:"4px 3px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
                     <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:p.bst>=600?"#F5C542":p.bst>=500?accent:"inherit"}}>{p.bst}</td>
@@ -628,6 +636,9 @@ export default function App(){
 
       {phase===5&&<div style={{margin:"-16px -24px",height:"calc(100vh - 85px)"}}><TeamAnalyzer/></div>}
              </div>
+
+      {/* Pokemon Detail Modal — rendered outside the scrollable content area */}
+      <PokemonDetail pokemon={detailMon} onClose={()=>setDetailMon(null)} />
     </div>
   );
 }
