@@ -55,8 +55,8 @@ export default function App(){
   const [scatterX,setScatterX]=useState("atk");
   const [scatterY,setScatterY]=useState("spe");
   const [flagF,setFlagF]=useState(0);
-  const [dlcF,setDlcF]=useState(true);       // true = include DLC pokemon when filtering by game
-  const [detailMon,setDetailMon]=useState(null); // Pokemon object for detail modal, null = hidden
+  const [dlcF,setDlcF]=useState(true);
+  const [detailMon,setDetailMon]=useState(null);
   const [p3sort,setP3sort]=useState("total");
   const [p3risk,setP3risk]=useState("");
   const [p3gen,setP3gen]=useState(0);
@@ -127,23 +127,23 @@ export default function App(){
   const ll=P3.all_scores.filter(s=>s.risk==="Likely").length;
 
   /* ═══ FILTER BAR (shared across explorer tabs) ═══ */
-  const filterBar=(<div style={{display:"flex",gap:5,flexWrap:"wrap",alignItems:"center",marginBottom:14,padding:12,borderRadius:10,background:"rgba(255,255,255,0.015)",border:"1px solid rgba(255,255,255,0.04)"}}>
+  const filterBar=(<div className="filter-bar" style={{display:"flex",gap:5,flexWrap:"wrap",alignItems:"center",marginBottom:14,padding:12,borderRadius:10,background:"rgba(255,255,255,0.015)",border:"1px solid rgba(255,255,255,0.04)"}}>
     <Inp value={search} onChange={handleSearch} placeholder="Search name/ability..." width={160}/>
     <Sel value={genF} onChange={v=>setGenF(+v)}><option value={0}>All Gens</option>{[1,2,3,4,5,6,7,8,9].map(g=><option key={g} value={g}>Gen {g}</option>)}</Sel>
     <Sel value={t1F} onChange={setT1F}><option value="">All Types</option>{TYPES.map(t=><option key={t} value={t}>{t}</option>)}</Sel>
     {t1F&&<Sel value={t2F} onChange={setT2F}><option value="">+ Any 2nd</option>{TYPES.filter(t=>t!==t1F).map(t=><option key={t} value={t}>+ {t}</option>)}</Sel>}
     <Sel value={roleF} onChange={setRoleF}><option value="">All Roles</option>{ROLES.map(r=><option key={r} value={r}>{r}</option>)}</Sel>
     <Sel value={gameF} onChange={v=>{setGameF(v);if(!DLC_INFO[v]?.hasDLC)setDlcF(true)}}><option value="">All Games</option>{GAMES.map(g=><option key={g} value={g}>In {g}</option>)}</Sel>
-    {gameF && DLC_INFO[gameF]?.hasDLC && <button onClick={()=>setDlcF(d=>!d)} style={{padding:"5px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:dlcF?"1px solid rgba(34,197,94,0.4)":"1px solid rgba(239,68,68,0.4)",background:dlcF?"rgba(34,197,94,0.12)":"rgba(239,68,68,0.12)",color:dlcF?"#22C55E":"#EF4444",transition:"all 0.2s",whiteSpace:"nowrap"}}>{dlcF?"✓ DLC Included":"✗ Base Game Only"}</button>}
+    {gameF && DLC_INFO[gameF]?.hasDLC && <button onClick={()=>setDlcF(d=>!d)} style={{padding:"5px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:dlcF?"1px solid rgba(34,197,94,0.4)":"1px solid rgba(239,68,68,0.4)",background:dlcF?"rgba(34,197,94,0.12)":"rgba(239,68,68,0.12)",color:dlcF?"#22C55E":"#EF4444",transition:"all 0.2s",whiteSpace:"nowrap"}}>{dlcF?"✓ DLC":"✗ No DLC"}</button>}
     <Sel value={growthF} onChange={setGrowthF}><option value="">All Growth</option>{GROWTHS.map(g=><option key={g} value={g}>{g}</option>)}</Sel>
     <Sel value={rarityF} onChange={v=>setRarityF(+v)}><option value={0}>All Rarity</option>{[1,2,3,4,5].map(r=><option key={r} value={r}>Tier {r}</option>)}</Sel>
     <Sel value={altF} onChange={v=>setAltF(+v)}><option value={0}>All Forms</option><option value={1}>Base Only</option><option value={2}>Alts Only</option></Sel>
     <Sel value={flagF} onChange={v=>setFlagF(+v)}><option value={0}>All Classes</option><option value={1}>Legendary</option><option value={2}>Mythical</option><option value={4}>Pseudo</option><option value={8}>Starter</option></Sel>
     <Inp value={bstMin||""} onChange={v=>setBstMin(+v||0)} placeholder="BST min" width={65}/>
     <Inp value={bstMax<999?bstMax:""} onChange={v=>setBstMax(+v||999)} placeholder="BST max" width={65}/>
-    <button onClick={clearFilters} style={{padding:"5px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:"1px solid rgba(239,68,68,0.3)",background:"rgba(239,68,68,0.1)",color:"#EF4444"}}>Clear</button>
-    <span style={{fontSize:10,opacity:0.3,marginLeft:4}}>{filtered.length} results</span>
-    {fStats&&<span style={{fontSize:9,opacity:0.25,marginLeft:4}}>Avg BST: {fStats.bst}</span>}
+    <span className="filter-meta" style={{display:"contents"}}><button onClick={clearFilters} style={{padding:"5px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:"1px solid rgba(239,68,68,0.3)",background:"rgba(239,68,68,0.1)",color:"#EF4444"}}>Clear</button>
+    <span style={{fontSize:10,opacity:0.3}}>{filtered.length} results</span>
+    {fStats&&<span style={{fontSize:9,opacity:0.25}}>Avg BST: {fStats.bst}</span>}</span>
   </div>);
 
   /* ═══ TABLE HEADER ═══ */
@@ -156,26 +156,89 @@ export default function App(){
         ::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:2px}
         select,input{outline:none;font-family:inherit}option{background:#161625;color:#fff}
         @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}.fade{animation:fadeIn 0.25s ease-out both}
-        tr:hover{background:rgba(255,255,255,0.02)!important}`}</style>
+        tr:hover{background:rgba(255,255,255,0.02)!important}
+
+        /* ══ RESPONSIVE: Mobile-first overrides (<768px) ══ */
+        @media(max-width:767px){
+          /* Header: stack logo above nav, make phase buttons scrollable */
+          .hdr-top{flex-direction:column!important;align-items:stretch!important;gap:8px!important}
+          .hdr-nav{overflow-x:auto!important;-webkit-overflow-scrolling:touch;padding-bottom:4px;gap:4px!important;flex-wrap:nowrap!important}
+          .hdr-nav button{flex-shrink:0!important;padding:6px 10px!important;font-size:9px!important}
+          .hdr-tabs{overflow-x:auto!important;-webkit-overflow-scrolling:touch;flex-wrap:nowrap!important}
+          .hdr-tabs button{flex-shrink:0!important;white-space:nowrap!important}
+
+          /* Content area: tighter padding on mobile */
+          .content-area{padding:10px 12px!important}
+
+          /* Filter bar: full-width selects, 2 per row grid */
+          .filter-bar{padding:8px!important;gap:4px!important;display:grid!important;grid-template-columns:1fr 1fr!important}
+          .filter-bar input{width:100%!important}
+          .filter-bar select{width:100%!important;font-size:11px!important;padding:8px 6px!important}
+          .filter-bar button{font-size:9px!important}
+          .filter-bar .filter-search{grid-column:1/-1!important}
+          .filter-bar .filter-meta{grid-column:1/-1!important;display:flex!important;gap:6px!important;justify-content:space-between!important}
+
+          /* Stat summary cards: 4 per row instead of 8 */
+          .stat-cards{grid-template-columns:repeat(4,1fr)!important;gap:4px!important}
+          .stat-cards>div{padding:6px 4px!important}
+          .stat-cards .stat-val{font-size:14px!important}
+          .stat-cards .stat-lbl{font-size:7px!important}
+
+          /* All chart/content grids: collapse to 1 column */
+          .g-2col,.g-3col,.g-4col,.g-5col{grid-template-columns:1fr!important}
+          .g-2col-keep{grid-template-columns:1fr 1fr!important}
+
+          /* Phase 3 gen grid (9 cols): 3x3 on mobile */
+          .g-9col{grid-template-columns:repeat(3,1fr)!important}
+
+          /* Data table: let it scroll, but keep it usable */
+          .data-table-wrap{max-height:65vh!important}
+          .data-table{font-size:8px!important}
+          .data-table th,.data-table td{padding:4px 2px!important}
+          /* Hide less-important columns on mobile */
+          .data-table .col-hide-mobile{display:none!important}
+
+          /* Team Finder type grid: 3 per row instead of 6 */
+          .finder-types{grid-template-columns:repeat(3,1fr)!important}
+
+          /* Compare cards: 2 per row instead of dynamic */
+          .compare-grid{grid-template-columns:1fr 1fr!important}
+
+          /* Pill/button groups: scrollable row */
+          .pill-row{overflow-x:auto!important;-webkit-overflow-scrolling:touch;flex-wrap:nowrap!important;padding-bottom:4px}
+          .pill-row button{flex-shrink:0!important}
+
+          /* Team Analyzer: handled in a later round */
+        }
+
+        /* Extra small screens (<400px) — iPhone SE, older models */
+        @media(max-width:399px){
+          .stat-cards{grid-template-columns:repeat(2,1fr)!important}
+          .hdr-nav button{padding:5px 8px!important;font-size:8px!important}
+          .g-9col{grid-template-columns:repeat(3,1fr)!important}
+          .finder-types{grid-template-columns:repeat(2,1fr)!important}
+          .compare-grid{grid-template-columns:1fr!important}
+        }
+      `}</style>
 
       {/* HEADER */}
       <div style={{padding:"12px 24px",borderBottom:"1px solid rgba(255,255,255,0.04)",background:"rgba(255,255,255,0.01)"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+        <div className="hdr-top" style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             <div style={{width:28,height:28,borderRadius:7,background:`linear-gradient(135deg,${accent},${accent}88)`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800}}>◓</div>
             <div><div style={{fontSize:13,fontWeight:800,fontFamily:"'JetBrains Mono',monospace"}}><span style={{color:accent}}>POKÉDEX</span><span style={{opacity:0.3}}>.analytics</span></div>
             <div style={{fontSize:8,opacity:0.2,letterSpacing:"0.1em"}}>1,210 POKÉMON · 123 FIELDS · 17 GAMES</div></div>
           </div>
-          <div style={{display:"flex",gap:3}}>
+          <div className="hdr-nav" style={{display:"flex",gap:3}}>
             {[[4,"Data Explorer"],[1,"Design"],[2,"Meta"],[3,"Forecast"],[5,"Team Analyzer"]].map(([p,l])=>(
               <button key={p} onClick={()=>switchPhase(p)} style={{padding:"6px 12px",borderRadius:7,fontSize:10,fontWeight:700,cursor:"pointer",border:phase===p?`2px solid ${PC[p]}`:"2px solid rgba(255,255,255,0.05)",background:phase===p?PC[p]+"18":"transparent",color:phase===p?PC[p]:"rgba(255,255,255,0.25)",transition:"all 0.2s"}}>{l}</button>
             ))}
           </div>
         </div>
-        {tabs.length>0&&<div style={{display:"flex",gap:2}}>{tabs.map(t=>(<button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"6px 11px",fontSize:10,fontWeight:600,border:"none",cursor:"pointer",borderBottom:tab===t.id?`2px solid ${accent}`:"2px solid transparent",background:"transparent",color:tab===t.id?accent:"rgba(255,255,255,0.25)",transition:"all 0.2s"}}>{t.l}</button>))}</div>}
+        {tabs.length>0&&<div className="hdr-tabs" style={{display:"flex",gap:2}}>{tabs.map(t=>(<button key={t.id} onClick={()=>setTab(t.id)} style={{padding:"6px 11px",fontSize:10,fontWeight:600,border:"none",cursor:"pointer",borderBottom:tab===t.id?`2px solid ${accent}`:"2px solid transparent",background:"transparent",color:tab===t.id?accent:"rgba(255,255,255,0.25)",transition:"all 0.2s"}}>{t.l}</button>))}</div>}
       </div>
 
-      <div className="fade" key={`${phase}-${tab}`} style={{padding:"16px 24px",maxWidth:1280}}>
+      <div className="fade content-area" key={`${phase}-${tab}`} style={{padding:"16px 24px",maxWidth:1280}}>
 
       {/* ════════════════════════════════════════════════════ */}
       {/* PHASE 4: DATA EXPLORER                               */}
@@ -183,11 +246,11 @@ export default function App(){
 
       {phase===4&&tab==="table"&&<div>
         {filterBar}
-        {fStats&&<div style={{display:"grid",gridTemplateColumns:"repeat(8,1fr)",gap:8,marginBottom:14}}>
+        {fStats&&<div className="stat-cards" style={{display:"grid",gridTemplateColumns:"repeat(8,1fr)",gap:8,marginBottom:14}}>
           {[["HP",fStats.hp,"#EF4444"],["Atk",fStats.atk,"#F97316"],["Def",fStats.def,"#EAB308"],["SpA",fStats.spa,"#3B82F6"],["SpD",fStats.spd,"#8B5CF6"],["Spe",fStats.spe,"#EC4899"],["BST",fStats.bst,"#EC4899"],["Count",filtered.length,"#4ECDC4"]].map(([l,v,c])=>(
             <div key={l} style={{textAlign:"center",padding:8,borderRadius:8,background:"rgba(255,255,255,0.02)"}}>
-              <div style={{fontSize:18,fontWeight:800,fontFamily:"'JetBrains Mono',monospace",color:c}}>{v}</div>
-              <div style={{fontSize:8,opacity:0.3}}>Avg {l}</div>
+              <div className="stat-val" style={{fontSize:18,fontWeight:800,fontFamily:"'JetBrains Mono',monospace",color:c}}>{v}</div>
+              <div className="stat-lbl" style={{fontSize:8,opacity:0.3}}>Avg {l}</div>
             </div>
           ))}
         </div>}
@@ -227,7 +290,7 @@ export default function App(){
         {filterBar}
         {compare.length===0?<Card accent={accent} title="Select Pokémon to Compare" sub="Star ★ up to 6 Pokémon from the Data Table to compare them side by side"><div style={{textAlign:"center",padding:40,opacity:0.3}}>No Pokémon selected. Go to Data Table and click ☆ to add.</div></Card>
         :<div>
-          <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(compare.length,6)},1fr)`,gap:10,marginBottom:16}}>
+          <div className="compare-grid" style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(compare.length,6)},1fr)`,gap:10,marginBottom:16}}>
             {compare.map(id=>{const p=EX.find(x=>x.id===id);if(!p)return null;return(
               <Card key={id} accent={accent}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"start",marginBottom:8}}>
@@ -287,7 +350,7 @@ export default function App(){
 
       {phase===4&&tab==="finder"&&<div>
         <Card accent={accent} title="Team Finder" sub="Select a game, then find the best Pokémon for team building with advanced filters">
-          <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:16}}>
+          <div className="pill-row" style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:16}}>
             {GAMES.map(g=><Pill key={g} active={gameF===g} onClick={()=>{setGameF(gameF===g?"":g);if(!DLC_INFO[g]?.hasDLC)setDlcF(true)}} color={accent}>{g}</Pill>)}
           </div>
           {gameF && DLC_INFO[gameF]?.hasDLC && <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,padding:"8px 12px",borderRadius:8,background:"rgba(139,92,246,0.08)",border:"1px solid rgba(139,92,246,0.15)"}}>
@@ -295,7 +358,7 @@ export default function App(){
             <button onClick={()=>setDlcF(d=>!d)} style={{padding:"3px 10px",borderRadius:5,fontSize:9,fontWeight:600,cursor:"pointer",border:dlcF?"1px solid rgba(34,197,94,0.4)":"1px solid rgba(239,68,68,0.4)",background:dlcF?"rgba(34,197,94,0.12)":"rgba(239,68,68,0.12)",color:dlcF?"#22C55E":"#EF4444",transition:"all 0.2s"}}>{dlcF?"✓ Include DLC":"✗ Base Game Only"}</button>
           </div>}
           {gameF&&<div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:8,marginBottom:16}}>
+            <div className="finder-types" style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:8,marginBottom:16}}>
               {TYPES.map(type=>{const count=filtered.filter(p=>p.t1===type||p.t2===type).length;return(
                 <button key={type} onClick={()=>setT1F(t1F===type?"":type)} style={{padding:"8px 4px",borderRadius:8,cursor:"pointer",textAlign:"center",
                   border:t1F===type?`2px solid ${TC[type]}`:"1px solid rgba(255,255,255,0.05)",
@@ -334,12 +397,12 @@ export default function App(){
       {/* ════════════════════════════════════════════════════ */}
 
       {phase===1&&tab==="overview"&&<div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:14}}>
+        <div className="g-4col" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:14}}>
           {[["408→457","+12.1%","BST Creep","Avg BST rose steadily Gen 1→9",accent],["38→71","+87%","Type Combos","Unique type combos nearly doubled","#22C55E"],["2.41→1.67","−31%","Family Size","Avg evo stages per line shrunk","#EF4444"],["44%→64%","+45%","Dual Types","Dual-type Pokémon share grew","#3B82F6"]].map(([v,d,t,s,c])=>(
             <Card key={t} accent={c} title={t} sub={s}><div style={{display:"flex",alignItems:"baseline",gap:6}}><span style={{fontSize:22,fontWeight:900,fontFamily:"'JetBrains Mono',monospace",color:c}}>{v}</span><span style={{fontSize:11,fontWeight:700,color:c,opacity:0.6}}>{d}</span></div></Card>
           ))}
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
           <Card accent={accent} title="BST Trend" sub="Average BST by generation with range"><ResponsiveContainer width="100%" height={220}><ComposedChart data={P1.power_creep}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis domain={[380,470]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Area type="monotone" dataKey="p75" fill="none" stroke="none"/><Area type="monotone" dataKey="p25" fill={accent+"15"} stroke={accent+"40"} strokeDasharray="3 3"/>
             <Line type="monotone" dataKey="med" stroke="#8B5CF6" strokeWidth={2} dot={{r:3}} name="Median"/><Line type="monotone" dataKey="avg" stroke={accent} strokeWidth={3} dot={{r:4,fill:accent}} name="Average"/>
@@ -349,7 +412,7 @@ export default function App(){
             <Area type="monotone" dataKey="defensive" fill="#3B82F618" stroke="none" name="Defensive"/><Line type="monotone" dataKey="defensive" stroke="#3B82F6" strokeWidth={2.5} dot={{r:3}} name="Defensive"/>
           </ComposedChart></ResponsiveContainer></Card>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
           <Card accent="#22C55E" title="Type Diversity" sub="Unique combos & dual-type %"><ResponsiveContainer width="100%" height={200}><ComposedChart data={P1.type_diversity}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis yAxisId="l" domain={[30,75]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><YAxis yAxisId="r" orientation="right" domain={[40,70]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}} tickFormatter={v=>`${v}%`}/><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:9}}/>
             <Bar yAxisId="l" dataKey="combos" fill="#22C55E" fillOpacity={0.3} name="Combos" radius={[4,4,0,0]}/><Line yAxisId="r" type="monotone" dataKey="dual_pct" stroke="#EC4899" strokeWidth={2.5} dot={{r:3}} name="Dual-Type %"/>
           </ComposedChart></ResponsiveContainer></Card>
@@ -360,7 +423,7 @@ export default function App(){
       </div>}
 
       {phase===1&&tab==="power"&&<div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
           <Card accent={accent} title="BST by Evolution Stage" sub="Final evolutions keep getting stronger"><ResponsiveContainer width="100%" height={260}><LineChart data={P1.bst_by_stage.filter(d=>d.stage==="Stage 3").map(d=>({gen:d.gen,"Stage 3":d.avg,"Single":P1.bst_by_stage.find(x=>x.gen===d.gen&&x.stage==="Single")?.avg,"Stage 1":P1.bst_by_stage.find(x=>x.gen===d.gen&&x.stage==="Stage 1")?.avg,"Stage 2":P1.bst_by_stage.find(x=>x.gen===d.gen&&x.stage==="Stage 2")?.avg}))}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis domain={[260,580]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:9}}/>
             <Line type="monotone" dataKey="Stage 1" stroke="#22C55E" strokeWidth={2} dot={{r:3}}/><Line type="monotone" dataKey="Stage 2" stroke="#3B82F6" strokeWidth={2} dot={{r:3}}/><Line type="monotone" dataKey="Stage 3" stroke={accent} strokeWidth={2.5} dot={{r:4}}/><Line type="monotone" dataKey="Single" stroke="#EF4444" strokeWidth={2} strokeDasharray="5 3" dot={{r:3}}/>
           </LineChart></ResponsiveContainer></Card>
@@ -371,12 +434,12 @@ export default function App(){
           </ComposedChart></ResponsiveContainer></Card>
         </div>
         <Card accent="#8B5CF6" title="BST Distribution" sub="Select a generation or view all combined">
-          <div style={{display:"flex",gap:3,flexWrap:"wrap",marginBottom:12}}><Pill active={p1bstGen===0} onClick={()=>setP1bstGen(0)} color="#8B5CF6">All Gens</Pill>{[1,2,3,4,5,6,7,8,9].map(g=><Pill key={g} active={p1bstGen===g} onClick={()=>setP1bstGen(g)} color={GC9[g-1]}>Gen {g}</Pill>)}</div>
+          <div className="pill-row" style={{display:"flex",gap:3,flexWrap:"wrap",marginBottom:12}}><Pill active={p1bstGen===0} onClick={()=>setP1bstGen(0)} color="#8B5CF6">All Gens</Pill>{[1,2,3,4,5,6,7,8,9].map(g=><Pill key={g} active={p1bstGen===g} onClick={()=>setP1bstGen(g)} color={GC9[g-1]}>Gen {g}</Pill>)}</div>
           <ResponsiveContainer width="100%" height={220}><BarChart data={p1bstDist}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="bucket" tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`${v}-${v+49}`}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Bar dataKey="count" radius={[4,4,0,0]}>{p1bstDist.map((d,i)=><Cell key={i} fill={d.bucket>=600?"#F5C542":d.bucket>=500?"#EC4899":d.bucket>=400?"#8B5CF6":d.bucket>=300?"#3B82F6":"#22C55E"}/>)}</Bar>
           </BarChart></ResponsiveContainer>
         </Card>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:6,marginTop:12}}>
+        <div className="g-9col" style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:6,marginTop:12}}>
           {P1.power_creep.map(g=><div key={g.gen} style={{textAlign:"center",padding:8,borderRadius:8,background:"rgba(255,255,255,0.02)",border:"1px solid rgba(255,255,255,0.04)"}}>
             <div style={{fontSize:9,opacity:0.4}}>Gen {g.gen}</div>
             <div style={{fontSize:16,fontWeight:800,fontFamily:"'JetBrains Mono',monospace",color:GC9[g.gen-1]}}>{g.n}</div>
@@ -462,7 +525,7 @@ export default function App(){
       {/* ════════════════════════════════════════════════════ */}
 
       {phase===2&&tab==="overview"&&<div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
           <Card accent={accent} title="Team-Building Score" sub="Type (25) + Roles (25) + Power (25) + Depth (25)"><ResponsiveContainer width="100%" height={360}><BarChart data={P2.team_scores.sort((a,b)=>b.score-a.score)} layout="vertical"><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis type="number" domain={[70,105]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><YAxis dataKey="game" type="category" width={45} tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}}/><Tooltip {...TT}/>
             <Bar dataKey="score" radius={[0,6,6,0]}>{P2.team_scores.sort((a,b)=>b.score-a.score).map((d,i)=><Cell key={i} fill={d.score>=100?accent:d.score>=90?"#22C55E":d.score>=85?"#EAB308":"#F97316"}/>)}</Bar>
           </BarChart></ResponsiveContainer></Card>
@@ -478,21 +541,21 @@ export default function App(){
       </div>}
 
       {phase===2&&tab==="compare"&&<div>
-        <div style={{display:"flex",gap:3,flexWrap:"wrap",marginBottom:14}}>{GAMES.map(g=><Pill key={g} active={selGame===g} onClick={()=>setSelGame(g)} color={accent}>{g}</Pill>)}</div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:12}}>
+        <div className="pill-row" style={{display:"flex",gap:3,flexWrap:"wrap",marginBottom:14}}>{GAMES.map(g=><Pill key={g} active={selGame===g} onClick={()=>setSelGame(g)} color={accent}>{g}</Pill>)}</div>
+        <div className="g-5col" style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:12}}>
           {[[g2.n,"Pokémon",accent],[g2.avg_bst.toFixed(0),"Avg BST","#F5C542"],[g2.types_available===18?"18/18":`${g2.types_available}/18`,"Types",g2.types_available===18?"#22C55E":"#EF4444"],[gScore?.score.toFixed(1),"Score",gScore?.score>=95?accent:"#F97316"],[`${g2.sweepers+g2.attackers+g2.walls+g2.tanks}`,"Viable Roles","#8B5CF6"]].map(([v,l,c])=>(
             <Card key={l}><div style={{textAlign:"center"}}><div style={{fontSize:22,fontWeight:900,color:c,fontFamily:"'JetBrains Mono',monospace"}}>{v}</div><div style={{fontSize:8,opacity:0.4}}>{l}</div></div></Card>
           ))}
         </div>
         {g2.missing_types&&g2.missing_types.length>0&&<div style={{padding:"8px 12px",borderRadius:8,background:"rgba(239,68,68,0.08)",border:"1px solid rgba(239,68,68,0.2)",marginBottom:12,fontSize:10}}><span style={{fontWeight:700,color:"#EF4444"}}>Missing types:</span> {g2.missing_types.join(", ")}{g2.weak_types&&g2.weak_types.length>0&&<> · <span style={{fontWeight:700,color:"#F97316"}}>Weak:</span> {g2.weak_types.join(", ")}</>}</div>}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:12}}>
+        <div className="g-3col" style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:12}}>
           <Card accent={accent} title="Type Radar"><ResponsiveContainer width="100%" height={220}><RadarChart data={TYPES.map(t=>({type:t,count:gTypes.find(x=>x.type===t)?.count||0}))}><PolarGrid stroke="rgba(255,255,255,0.06)"/><PolarAngleAxis dataKey="type" tick={{fontSize:7,fill:"rgba(255,255,255,0.4)"}}/><PolarRadiusAxis tick={false} axisLine={false}/><Radar dataKey="count" stroke={accent} fill={accent} fillOpacity={0.2} strokeWidth={2}/></RadarChart></ResponsiveContainer></Card>
           <Card accent="#3B82F6" title="Speed Tiers">{gSpeed&&<ResponsiveContainer width="100%" height={220}><BarChart data={[{t:"120+",c:gSpeed.ultra,l:"Ultra"},{t:"95-119",c:gSpeed.fast,l:"Fast"},{t:"70-94",c:gSpeed.mid,l:"Mid"},{t:"45-69",c:gSpeed.slow,l:"Slow"},{t:"<45",c:gSpeed.trick_room,l:"TR"}]}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="t" tick={{fontSize:8,fill:"rgba(255,255,255,0.3)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/><Bar dataKey="c" name="Count" radius={[4,4,0,0]}>{["#EF4444","#F97316","#EAB308","#3B82F6","#8B5CF6"].map((c,i)=><Cell key={i} fill={c}/>)}</Bar></BarChart></ResponsiveContainer>}</Card>
           <Card accent="#22C55E" title="Role Balance"><ResponsiveContainer width="100%" height={220}><BarChart data={[{role:"Sweepers",n:g2.sweepers},{role:"Attackers",n:g2.attackers},{role:"Walls",n:g2.walls},{role:"Tanks",n:g2.tanks}]}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="role" tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Bar dataKey="n" name="Count" radius={[4,4,0,0]}>{["#EC4899","#F97316","#3B82F6","#22C55E"].map((c,i)=><Cell key={i} fill={c}/>)}</Bar>
           </BarChart></ResponsiveContainer></Card>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
           {p2gameDetail&&p2gameDetail.gens.length>0&&<Card accent="#F5C542" title="Generation Composition" sub={`${g2.label} — which gens are represented`}><ResponsiveContainer width="100%" height={200}><BarChart data={p2gameDetail.gens}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Bar dataKey="count" radius={[4,4,0,0]}>{p2gameDetail.gens.map((d,i)=><Cell key={i} fill={GC9[i%9]}/>)}</Bar>
           </BarChart></ResponsiveContainer></Card>}
@@ -504,7 +567,7 @@ export default function App(){
           <ResponsiveContainer width="100%" height={140}><PieChart><Pie data={[{name:"Med Fast",value:p2growthProf.Medium_Fast||0},{name:"Med Slow",value:p2growthProf.Medium_Slow||0},{name:"Slow",value:p2growthProf.Slow||0},{name:"Fast",value:p2growthProf.Fast||0},{name:"Erratic",value:p2growthProf.Erratic||0},{name:"Fluct",value:p2growthProf.Fluctuating||0}].filter(d=>d.value>0)} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={55} innerRadius={25}>{["#EAB308","#F97316","#EF4444","#22C55E","#8B5CF6","#3B82F6"].map((c,i)=><Cell key={i} fill={c}/>)}</Pie><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:8}}/></PieChart></ResponsiveContainer>
           </Card>}
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginTop:12}}>
+        <div className="g-4col" style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginTop:12}}>
           {[["Starters",g2.starters,"#22C55E"],["Legends",g2.legends,"#F5C542"],["Mythicals",g2.mythicals,"#EC4899"],["Max BST",g2.max_bst,"#8B5CF6"]].map(([l,v,c])=>(
             <div key={l} style={{textAlign:"center",padding:10,borderRadius:8,background:"rgba(255,255,255,0.02)",border:"1px solid rgba(255,255,255,0.04)"}}><div style={{fontSize:20,fontWeight:900,color:c,fontFamily:"'JetBrains Mono',monospace"}}>{v}</div><div style={{fontSize:8,opacity:0.4}}>{l}</div></div>
           ))}
@@ -525,7 +588,7 @@ export default function App(){
         <Card accent={accent} title="Speed Tiers — All Games" sub="Stacked by tier: 120+ / 95-119 / 70-94 / 45-69 / <45"><ResponsiveContainer width="100%" height={300}><BarChart data={P2.speed_tiers}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="game" tick={{fontSize:8,fill:"rgba(255,255,255,0.3)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:9}}/>
           <Bar dataKey="ultra" name="120+" fill="#EF4444" stackId="a"/><Bar dataKey="fast" name="95-119" fill="#F97316" stackId="a"/><Bar dataKey="mid" name="70-94" fill="#EAB308" stackId="a"/><Bar dataKey="slow" name="45-69" fill="#3B82F6" stackId="a"/><Bar dataKey="trick_room" name="<45" fill="#8B5CF6" stackId="a" radius={[4,4,0,0]}/>
         </BarChart></ResponsiveContainer></Card>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:12}}>
           <Card accent="#EC4899" title="Average Speed" sub="Mean and max speed across games"><ResponsiveContainer width="100%" height={220}><ComposedChart data={P2.speed_tiers}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="game" tick={{fontSize:8,fill:"rgba(255,255,255,0.3)"}}/><YAxis domain={[55,210]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:9}}/>
             <Line type="monotone" dataKey="avg" stroke="#EC4899" strokeWidth={2.5} dot={{r:3}} name="Avg Speed"/><Line type="monotone" dataKey="max" stroke="#F5C542" strokeWidth={2} strokeDasharray="5 3" dot={{r:3}} name="Max Speed"/>
           </ComposedChart></ResponsiveContainer></Card>
@@ -540,12 +603,12 @@ export default function App(){
       {/* ════════════════════════════════════════════════════ */}
 
       {phase===3&&tab==="overview"&&<div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:10,marginBottom:14}}>
+        <div className="g-5col" style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:10,marginBottom:14}}>
           {[[lk,"Near Locks","#22C55E","Highest confidence"],[ll,"Likely","#3B82F6","Strong indicators"],[P3.all_scores.filter(s=>s.risk==="Uncertain").length,"Uncertain","#F97316","Could go either way"],[P3.all_scores.filter(s=>s.risk==="At Risk"||s.risk==="Unlikely").length,"At Risk","#EF4444","Likely excluded"],[`~${lk+ll}`,"Est. Roster",accent,"Predicted total"]].map(([v,l,c,s])=>(
             <Card key={l}><div style={{textAlign:"center"}}><div style={{fontSize:24,fontWeight:900,color:c,fontFamily:"'JetBrains Mono',monospace"}}>{v}</div><div style={{fontSize:8,opacity:0.4}}>{l}</div><div style={{fontSize:7,opacity:0.2}}>{s}</div></div></Card>
           ))}
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:12}}>
+        <div className="g-3col" style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:12}}>
           <Card accent={accent} title="Risk Distribution"><ResponsiveContainer width="100%" height={220}><PieChart><Pie data={P3.risk_dist} dataKey="count" nameKey="risk" cx="50%" cy="50%" outerRadius={80} innerRadius={35} paddingAngle={2}>{P3.risk_dist.map((d,i)=><Cell key={i} fill={RC[d.risk]}/>)}</Pie><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:9}}/></PieChart></ResponsiveContainer></Card>
           <Card accent="#8B5CF6" title="Score Distribution" sub="Histogram of prediction scores"><ResponsiveContainer width="100%" height={220}><BarChart data={P3.score_distribution}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="bucket" tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`${v}-${v+4}`}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Bar dataKey="count" radius={[4,4,0,0]}>{P3.score_distribution.map((d,i)=><Cell key={i} fill={d.bucket>=65?"#22C55E":d.bucket>=50?"#3B82F6":d.bucket>=35?"#F97316":"#EF4444"}/>)}</Bar>
@@ -554,7 +617,7 @@ export default function App(){
             <Bar dataKey="count" radius={[0,4,4,0]}>{P3.type_coverage.sort((a,b)=>b.count-a.count).map((d,i)=><Cell key={i} fill={TC[d.type]||"#555"}/>)}</Bar>
           </BarChart></ResponsiveContainer></Card>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
           <Card accent="#3B82F6" title="By Generation" sub="Lock + Likely + Uncertain + At Risk per gen"><ResponsiveContainer width="100%" height={220}><BarChart data={P3.gen_breakdown}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/><Legend wrapperStyle={{fontSize:8}}/>
             <Bar dataKey="lock" name="Lock" fill="#22C55E" stackId="a"/><Bar dataKey="likely" name="Likely" fill="#3B82F6" stackId="a"/><Bar dataKey="uncertain" name="Uncertain" fill="#F97316" stackId="a"/><Bar dataKey="at_risk" name="Risk" fill="#EF4444" stackId="a" radius={[4,4,0,0]}/>
           </BarChart></ResponsiveContainer></Card>
@@ -593,7 +656,7 @@ export default function App(){
       </div>}
 
       {phase===3&&tab==="risk"&&<div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,marginBottom:14}}>
+        <div className="g-3col" style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,marginBottom:14}}>
           {[["Gen 7","Most at-risk gen — Ultra Beasts have 28.6% recurrence","#EF4444"],["570","Modal BST of at-risk — powerful but niche designs","#F97316"],["2/17","Avg game count — appeared in very few games","#8B5CF6"]].map(([v,s,c])=>(
             <Card key={v}><div style={{display:"flex",alignItems:"center",gap:10}}><div style={{fontSize:22,fontWeight:900,color:c,fontFamily:"'JetBrains Mono',monospace"}}>{v}</div><div style={{fontSize:9,opacity:0.4,lineHeight:1.4}}>{s}</div></div></Card>
           ))}
@@ -614,14 +677,14 @@ export default function App(){
 
       {phase===3&&tab==="gen"&&<div>
         <Card accent={accent} title="Inclusion Rate by Generation" sub="Lock + Likely as % of total">
-          <div style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:8,marginBottom:16}}>{P3.gen_breakdown.map(g=>{const i=g.lock+g.likely;const p=Math.round(i/g.total*100);return <div key={g.gen} style={{textAlign:"center",padding:12,borderRadius:10,background:"rgba(255,255,255,0.02)",border:`1px solid ${p>=80?"rgba(34,197,94,0.2)":p>=60?"rgba(59,130,246,0.2)":"rgba(234,179,8,0.2)"}`}}>
+          <div className="g-9col" style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:8,marginBottom:16}}>{P3.gen_breakdown.map(g=>{const i=g.lock+g.likely;const p=Math.round(i/g.total*100);return <div key={g.gen} style={{textAlign:"center",padding:12,borderRadius:10,background:"rgba(255,255,255,0.02)",border:`1px solid ${p>=80?"rgba(34,197,94,0.2)":p>=60?"rgba(59,130,246,0.2)":"rgba(234,179,8,0.2)"}`}}>
             <div style={{fontSize:10,opacity:0.4,marginBottom:4}}>Gen {g.gen}</div>
             <div style={{fontSize:28,fontWeight:900,fontFamily:"'JetBrains Mono',monospace",color:p>=80?"#22C55E":p>=60?"#3B82F6":"#EAB308"}}>{p}%</div>
             <div style={{fontSize:9,opacity:0.3,marginTop:2}}>{i}/{g.total}</div>
             <div style={{fontSize:8,opacity:0.2}}>Lock: {g.lock} · Likely: {g.likely}</div>
           </div>})}</div>
         </Card>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:12}}>
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginTop:12}}>
           <Card accent="#F5C542" title="Average Prediction Score" sub="Mean score by generation — higher is safer"><ResponsiveContainer width="100%" height={220}><ComposedChart data={P3.gen_breakdown}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis domain={[35,60]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
             <Bar dataKey="avg_score" fill="#F5C54233" name="Avg Score" radius={[4,4,0,0]}/><Line type="monotone" dataKey="avg_score" stroke="#F5C542" strokeWidth={2.5} dot={{r:4,fill:"#F5C542"}} name="Avg Score"/>
           </ComposedChart></ResponsiveContainer></Card>
@@ -637,7 +700,6 @@ export default function App(){
       {phase===5&&<div style={{margin:"-16px -24px",height:"calc(100vh - 85px)"}}><TeamAnalyzer/></div>}
              </div>
 
-      {/* Pokemon Detail Modal — rendered outside the scrollable content area */}
       <PokemonDetail pokemon={detailMon} onClose={()=>setDetailMon(null)} />
     </div>
   );
