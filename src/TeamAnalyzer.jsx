@@ -1,6 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer } from "recharts";
 import { _D } from './data/teambuilder.js';
+import useTeamStorage from './useTeamStorage';
 
 const PK=_D.map(d=>({id:d[0],nm:d[1],t1:d[2],t2:d[3],bst:d[4],hp:d[5],atk:d[6],df:d[7],spa:d[8],spd:d[9],spe:d[10],rl:d[11],gm:d[12],ab:d[13],wk:d[14],rs:d[15],im:d[16]}));
 
@@ -117,6 +118,9 @@ const PokeSearch=({pool,search,setSearch,onAdd,filters,teamIds})=>{
 };
 
 export default function TeamAnalyzer(){
+  const storage=useTeamStorage();
+  const isLoading=useRef(false); /* Prevents auto-save during load */
+
   const[game,setGame]=useState("");
   /* Your team */
   const[team,setTeam]=useState([null,null,null,null,null,null]);
@@ -126,7 +130,7 @@ export default function TeamAnalyzer(){
   const[oppMeta,setOppMeta]=useState([{},{},{},{},{},{}]);
   /* Roster */
   const[roster,setRoster]=useState([]); // [{id,level,nature}]
-  const[useRoster,setUseRoster]=useState(false);
+  const[useRosterMode,setUseRosterMode]=useState(false);
   const[rosterSearch,setRosterSearch]=useState("");
   /* UI state */
   const[leftTab,setLeftTab]=useState("team");
@@ -141,10 +145,57 @@ export default function TeamAnalyzer(){
   const[filterType,setFilterType]=useState("");
   const[advQ,setAdvQ]=useState("");
 
+  /* ═══ PERSISTENCE: Save current game state ═══ */
+  const saveCurrentGame=useCallback(()=>{
+    if(!game||isLoading.current)return;
+    storage.saveGame(game,{team,teamMeta,opp,oppMeta,backlog:roster});
+  },[game,team,teamMeta,opp,oppMeta,roster,storage]);
+
+  /* Auto-save whenever team/roster/meta changes (debounced slightly) */
+  const saveTimer=useRef(null);
+  useEffect(()=>{
+    if(!game||isLoading.current)return;
+    clearTimeout(saveTimer.current);
+    saveTimer.current=setTimeout(()=>saveCurrentGame(),500);
+    return()=>clearTimeout(saveTimer.current);
+  },[team,teamMeta,opp,oppMeta,roster,game,saveCurrentGame]);
+
+  /* ═══ PERSISTENCE: Switch game with save/load ═══ */
+  const switchGame=useCallback((newGame)=>{
+    /* Save current game first */
+    if(game){
+      storage.saveGame(game,{team,teamMeta,opp,oppMeta,backlog:roster});
+    }
+    /* Load the new game's saved data (if any) */
+    isLoading.current=true;
+    const saved=storage.loadGame(newGame);
+    if(saved){
+      /* Resolve saved IDs back to full Pokémon objects */
+      const resolveTeam=(ids)=>(ids||[null,null,null,null,null,null]).map(id=>id!=null?PK.find(p=>p.id===id)||null:null);
+      setTeam(resolveTeam(saved.team));
+      setTeamMeta(saved.teamMeta||[{},{},{},{},{},{}]);
+      setOpp(resolveTeam(saved.opp));
+      setOppMeta(saved.oppMeta||[{},{},{},{},{},{}]);
+      setRoster(saved.backlog||[]);
+    }else{
+      /* No saved data — start fresh */
+      setTeam([null,null,null,null,null,null]);
+      setTeamMeta([{},{},{},{},{},{}]);
+      setOpp([null,null,null,null,null,null]);
+      setOppMeta([{},{},{},{},{},{}]);
+      setRoster([]);
+    }
+    setGame(newGame);
+    setEditSlot(null);setOppEditSlot(null);setActiveSlot(null);setOppActiveSlot(null);
+    setSearch("");setOppSearch("");setRosterSearch("");setAdvQ("");
+    /* Allow auto-save again after a tick */
+    setTimeout(()=>{isLoading.current=false},100);
+  },[game,team,teamMeta,opp,oppMeta,roster,storage]);
+
   const gi=GAMES.indexOf(game);
   const pool=useMemo(()=>gi<0?[]:PK.filter(p=>p.gm[gi]==="1"&&p.rl&&p.rl!=="Unevolved"&&p.bst>0),[gi]);
   const rosterPokes=useMemo(()=>roster.map(r=>({...PK.find(p=>p.id===r.id),...r})).filter(p=>p.nm),[roster]);
-  const browsePool=useRoster?rosterPokes:pool;
+  const browsePool=useRosterMode?rosterPokes:pool;
   const teamPokes=team.filter(Boolean);
   const oppPokes=opp.filter(Boolean);
   const teamIds=new Set(teamPokes.map(p=>p.id));
@@ -239,7 +290,7 @@ export default function TeamAnalyzer(){
     // Smart Recs
     const recs=[];
     if(tp.length<6){
-      const cands=(useRoster?rosterPokes:pool).filter(p=>!teamIds.has(p.id)&&p.rl!=="Unevolved").map(p=>{
+      const cands=(useRosterMode?rosterPokes:pool).filter(p=>!teamIds.has(p.id)&&p.rl!=="Unevolved").map(p=>{
         let sc=0;
         if(offCt<2&&OFF_ROLES.includes(p.rl))sc+=30;
         if(defCt===0&&DEF_ROLES.includes(p.rl))sc+=30;
@@ -256,7 +307,7 @@ export default function TeamAnalyzer(){
     }
 
     return{roleCt,offCt,defCt,rStats,avgLevel,speedTiers,offCov,seTypes,tWeak,tRes,tImm,sharedWeaks,unresisted,avgBST,roleScore,typeCovScore,powerScore,synScore,avgEff,sugs,recs,hasFast,physBias,specBias,stabSet};
-  },[teamPokes,pool,rosterPokes,useRoster,teamMeta,team]);
+  },[teamPokes,pool,rosterPokes,useRosterMode,teamMeta,team]);
 
   /* ═══ MATCHUP ENGINE: Your team vs Opponent ═══ */
   const matchups=useMemo(()=>{
@@ -332,11 +383,12 @@ export default function TeamAnalyzer(){
           <span style={{fontSize:8,textTransform:"uppercase",letterSpacing:2,opacity:.2}}>Pokémon Analytics</span>
         </div>
         <div style={{display:"flex",gap:3,flexWrap:"wrap",paddingBottom:6}}>
-          {GAMES.map(g=><Pill key={g} active={game===g} color={accent} onClick={()=>{setGame(g);clearTeam();clearOpp();setRoster([])}} small>{g}</Pill>)}
+          {GAMES.map(g=><Pill key={g} active={game===g} color={accent} onClick={()=>switchGame(g)} small>{g}{storage.hasGame(g)?" ●":""}</Pill>)}
         </div>
         {game&&<div style={{display:"flex",gap:8,alignItems:"center",paddingBottom:6}}>
           <span style={{fontSize:9,opacity:.25}}>{GL[game]} — {pool.length} available</span>
-          <Pill active={useRoster} color="#8B5CF6" onClick={()=>setUseRoster(!useRoster)} small>{useRoster?"🎒 From Roster":"📖 Full Dex"}</Pill>
+          <Pill active={useRosterMode} color="#8B5CF6" onClick={()=>setUseRosterMode(!useRosterMode)} small>{useRosterMode?"🎒 From Roster":"📖 Full Dex"}</Pill>
+          {storage.hasGame(game)&&<span style={{fontSize:8,color:"#22C55E",opacity:0.5}}>✓ saved</span>}
         </div>}
       </div>
 
@@ -431,7 +483,7 @@ export default function TeamAnalyzer(){
 
             {/* ── BROWSE TAB ── */}
             {leftTab==="browse"&&<div style={{display:"flex",flexDirection:"column",height:"100%"}}>
-              <Label>Browse {useRoster?"Roster":"All"}{activeSlot!==null?` → Slot ${activeSlot+1}`:""}</Label>
+              <Label>Browse {useRosterMode?"Roster":"All"}{activeSlot!==null?` → Slot ${activeSlot+1}`:""}</Label>
               <div style={{display:"flex",gap:3,marginBottom:6,flexWrap:"wrap"}}>
                 <select value={filterRole} onChange={e=>setFilterRole(e.target.value)} style={{padding:"2px 4px",borderRadius:3,border:"1px solid rgba(255,255,255,0.08)",background:"#0e0e18",color:"#fff",fontSize:8}}>
                   <option value="">All Roles</option>

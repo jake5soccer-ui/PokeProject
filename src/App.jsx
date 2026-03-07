@@ -54,7 +54,6 @@ export default function App(){
   const [bstMin,setBstMin]=useState(0);
   const [bstMax,setBstMax]=useState(999);
   const [selGame,setSelGame]=useState("SV");
-  const [compare,setCompare]=useState([]);
   const [scatterX,setScatterX]=useState("atk");
   const [scatterY,setScatterY]=useState("spe");
   const [flagF,setFlagF]=useState(0);
@@ -103,7 +102,6 @@ export default function App(){
 
   const clearFilters=()=>{setSearch("");setDebouncedSearch("");setGenF(0);setT1F("");setT2F("");setRoleF("");setGameF("");setGrowthF("");setRarityF(0);setAltF(0);setBstMin(0);setBstMax(999);setFlagF(0);setDlcF(true)};
   const toggleSort=(col)=>{if(sortCol===col)setSortDir(d=>-d);else{setSortCol(col);setSortDir(-1)}};
-  const toggleCompare=(id)=>setCompare(c=>c.includes(id)?c.filter(x=>x!==id):[...c,id].slice(-6));
 
   const fStats=useMemo(()=>{
     const s=filtered.filter(p=>p.hp>0);
@@ -345,8 +343,8 @@ export default function App(){
                 {th("rl","Role",85)}{th("cr","CR",28)}{th("gc","Games",38)}{th("ht","Ht",30)}{th("wt","Wt",38)}{th("gr","Growth",70)}
               </tr></thead>
               <tbody>{filtered.slice(0,200).map(p=>(
-                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:compare.includes(p.id)?"rgba(236,72,153,0.08)":favs.has(p.id)?"rgba(245,197,66,0.04)":"transparent",cursor:"pointer"}}>
-                  <td style={{padding:"4px 3px",textAlign:"center",whiteSpace:"nowrap"}}><button onClick={(e)=>{e.stopPropagation();toggleCompare(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:compare.includes(p.id)?"#EC4899":"rgba(255,255,255,0.15)"}}>{compare.includes(p.id)?"★":"☆"}</button><button onClick={(e)=>{e.stopPropagation();favs.toggle(p.id)}} title={favs.has(p.id)?"Unfavorite":"Favorite"} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:favs.has(p.id)?"#F5C542":"rgba(255,255,255,0.12)",marginLeft:2}}>{favs.has(p.id)?"★":"☆"}</button></td>
+                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:favs.has(p.id)?"rgba(245,197,66,0.04)":"transparent",cursor:"pointer"}}>
+                  <td style={{padding:"4px 3px",textAlign:"center"}}><button onClick={(e)=>{e.stopPropagation();favs.toggle(p.id)}} title={favs.has(p.id)?"Unfavorite":"Favorite"} style={{background:"none",border:"none",cursor:"pointer",fontSize:12,color:favs.has(p.id)?"#F5C542":"rgba(255,255,255,0.15)",transition:"color 0.15s"}}>{favs.has(p.id)?"★":"☆"}</button></td>
                   <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{p.id}</td>
                   <td style={{padding:"4px 3px",fontWeight:600,fontSize:10}}>{p.nm}</td>
                   <td style={{padding:"4px 2px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
@@ -367,16 +365,20 @@ export default function App(){
         </Card>
       </div>}
 
-      {phase===4&&tab==="compare"&&<div>
+      {phase===4&&tab==="compare"&&(()=>{
+        const favMons=favs.ids.map(id=>EX.find(x=>x.id===id)).filter(Boolean);
+        const radarMons=favMons.slice(0,6);
+        return <div>
         {filterBar}
-        {compare.length===0?<Card accent={accent} title="Select Pokémon to Compare" sub="Star ★ up to 6 Pokémon from the Data Table to compare them side by side"><div style={{textAlign:"center",padding:40,opacity:0.3}}>No Pokémon selected. Go to Data Table and click ☆ to add.</div></Card>
+        {favMons.length===0?<Card accent={accent} title="Compare Your Favorites" sub="Star ★ Pokémon anywhere in the Data Explorer to compare them here"><div style={{textAlign:"center",padding:40}}><div style={{fontSize:28,marginBottom:8,opacity:0.12}}>★</div><div style={{opacity:0.3,fontSize:11}}>No favorites yet. Click ☆ on any Pokémon row to star it, then come here to compare.</div></div></Card>
         :<div>
-          <div className="compare-grid" style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(compare.length,6)},1fr)`,gap:10,marginBottom:16}}>
-            {compare.map(id=>{const p=EX.find(x=>x.id===id);if(!p)return null;return(
-              <Card key={id} accent={accent}>
+          <div style={{fontSize:10,opacity:0.35,marginBottom:10}}>Comparing {favMons.length} favorite{favMons.length!==1?"s":""}{favMons.length>6?` · Radar shows first 6`:""}</div>
+          <div className="compare-grid" style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(favMons.length,6)},1fr)`,gap:10,marginBottom:16}}>
+            {favMons.map(p=>(
+              <Card key={p.id} accent={accent}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"start",marginBottom:8}}>
-                  <div><div style={{fontSize:14,fontWeight:800}}>{p.nm}</div><div style={{marginTop:3}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</div></div>
-                  <button onClick={()=>toggleCompare(id)} style={{background:"none",border:"none",cursor:"pointer",color:"#EF4444",fontSize:12}}>×</button>
+                  <div onClick={()=>setDetailMon(p)} style={{cursor:"pointer"}}><div style={{fontSize:14,fontWeight:800}}>{p.nm}</div><div style={{marginTop:3}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</div></div>
+                  <button onClick={()=>favs.remove(p.id)} title="Unfavorite" style={{background:"none",border:"none",cursor:"pointer",color:"#EF4444",fontSize:12}}>×</button>
                 </div>
                 <div style={{fontSize:22,fontWeight:900,fontFamily:"'JetBrains Mono',monospace",color:accent,marginBottom:8}}>{p.bst}</div>
                 {[["HP",p.hp,255,"#EF4444"],["Atk",p.atk,181,"#F97316"],["Def",p.def,230,"#EAB308"],["SpA",p.spa,194,"#3B82F6"],["SpD",p.spd,230,"#8B5CF6"],["Spe",p.spe,200,"#EC4899"]].map(([l,v,mx,c])=>(
@@ -385,25 +387,25 @@ export default function App(){
                   </div>
                 ))}
                 <div style={{marginTop:8,fontSize:9,opacity:0.4,lineHeight:1.6}}>
-                  <div>Role: {p.rl||"—"}</div>
+                  <div>Role: {p.rl||"\u2014"}</div>
                   <div>Ability: {p.ab}</div>
                   <div>Growth: {p.gr}</div>
                   <div>Games: {p.gc}/17 · Weak: {p.wk} · Resist: {p.rs} · Immune: {p.im}</div>
                 </div>
               </Card>
-            )})}
+            ))}
           </div>
-          {compare.length>=2&&<Card accent={accent} title="Stat Comparison Radar">
+          {radarMons.length>=2&&<Card accent={accent} title="Stat Comparison Radar" sub={favMons.length>6?`Showing first 6 of ${favMons.length} favorites`:undefined}>
             <ResponsiveContainer width="100%" height={300}>
-              <RadarChart data={["hp","atk","def","spa","spd","spe"].map(s=>({stat:s.toUpperCase(),...Object.fromEntries(compare.map(id=>[EX.find(x=>x.id===id)?.nm||"",EX.find(x=>x.id===id)?.[s]||0]))}))}>
+              <RadarChart data={["hp","atk","def","spa","spd","spe"].map(s=>({stat:s.toUpperCase(),...Object.fromEntries(radarMons.map(p=>[p.nm,p[s]||0]))}))}>
                 <PolarGrid stroke="rgba(255,255,255,0.06)"/><PolarAngleAxis dataKey="stat" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}}/><PolarRadiusAxis tick={false} axisLine={false}/>
-                {compare.map((id,i)=><Radar key={id} dataKey={EX.find(x=>x.id===id)?.nm||""} stroke={GC9[i%9]} fill={GC9[i%9]} fillOpacity={0.1} strokeWidth={2}/>)}
+                {radarMons.map((p,i)=><Radar key={p.id} dataKey={p.nm} stroke={GC9[i%9]} fill={GC9[i%9]} fillOpacity={0.1} strokeWidth={2}/>)}
                 <Legend wrapperStyle={{fontSize:10}}/>
               </RadarChart>
             </ResponsiveContainer>
           </Card>}
         </div>}
-      </div>}
+      </div>})()}
 
       {phase===4&&tab==="scatter"&&<div>
         {filterBar}
