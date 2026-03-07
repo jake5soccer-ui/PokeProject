@@ -2,6 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell, Legend, ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, PieChart, Pie, ScatterChart, Scatter, ZAxis } from "recharts";
 import TeamAnalyzer from "./TeamAnalyzer";
 import PokemonDetail, { DLC_INFO, isDLCPokemon } from "./PokemonDetail";
+import useFavorites from "./useFavorites";
+import FavoritesBadge from "./FavoritesBadge";
 import { P1 } from "./data/p1";
 import { P2 } from "./data/p2";
 import { P3 } from "./data/p3";
@@ -32,9 +34,10 @@ const StatBar=({value,max,color})=>(<div style={{display:"flex",alignItems:"cent
 const P1_TABS=[{id:"overview",l:"Findings"},{id:"power",l:"Power Creep"},{id:"stats",l:"Stats"},{id:"types",l:"Types"},{id:"family",l:"Families"},{id:"meta",l:"Growth"}];
 const P2_TABS=[{id:"overview",l:"Rankings"},{id:"compare",l:"Deep-Dive"},{id:"types",l:"Type Map"},{id:"speed",l:"Speed"}];
 const P3_TABS=[{id:"overview",l:"Forecast"},{id:"roster",l:"Roster"},{id:"risk",l:"At-Risk"},{id:"gen",l:"By Gen"}];
-const EX_TABS=[{id:"table",l:"Data Table"},{id:"compare",l:"Compare"},{id:"scatter",l:"Scatter Plot"},{id:"finder",l:"Team Finder"}];
+const EX_TABS=[{id:"table",l:"Data Table"},{id:"compare",l:"Compare"},{id:"scatter",l:"Scatter Plot"},{id:"finder",l:"Team Finder"},{id:"rarity",l:"Rarity"},{id:"favorites",l:"★ Favorites"}];
 
 export default function App(){
+  const favs=useFavorites();
   const [phase,setPhase]=useState(4);
   const [tab,setTab]=useState("table");
   const [search,setSearch]=useState("");
@@ -125,6 +128,84 @@ export default function App(){
 
   const lk=P3.all_scores.filter(s=>s.risk==="Near Lock").length;
   const ll=P3.all_scores.filter(s=>s.risk==="Likely").length;
+
+  /* ═══ RARITY ANALYSIS ENGINE ═══ 
+   * "Rarity" is measured on two axes:
+   *   1. Game Appearance Rate (gc/17) — how often Game Freak includes this Pokémon
+   *   2. Catch Rate (cr) — how hard it is to obtain in-game
+   * We compute a composite "Rarity Score" (0-100) where 100 = rarest.
+   *   rarityScore = (1 - gc/17)*60 + (1 - cr/255)*40
+   *   The 60/40 weighting favors game appearances as the primary signal.
+   * We filter to base forms only (alt===0) with real stats (hp>0) for clean rankings.
+   */
+  const [rarityGame,setRarityGame]=useState("");
+  const [rarityGen,setRarityGen]=useState(0);
+  const rarity=useMemo(()=>{
+    /* Base forms only with real stats */
+    const base=EX.filter(p=>p.alt===0&&p.hp>0);
+    
+    /* Compute rarity score for each */
+    const scored=base.map(p=>{
+      const gameRate=p.gc/17; /* 0..1, higher = more common */
+      const catchRate=Math.min(p.cr,255)/255; /* 0..1, higher = easier to catch */
+      const rarityScore=Math.round((1-gameRate)*60+(1-catchRate)*40);
+      return{...p,gameRate,catchRate,rarityScore};
+    });
+    
+    /* ── Overall rankings ── */
+    const byRarity=[...scored].sort((a,b)=>b.rarityScore-a.rarityScore);
+    const byCommon=[...scored].sort((a,b)=>a.rarityScore-b.rarityScore);
+    
+    /* ── Per-generation: rarest and most common per gen ── */
+    const byGen=[1,2,3,4,5,6,7,8,9].map(g=>{
+      const gp=scored.filter(p=>p.g===g);
+      if(!gp.length)return{gen:g,rarest:null,common:null,avgScore:0,count:0};
+      const sorted=[...gp].sort((a,b)=>b.rarityScore-a.rarityScore);
+      return{
+        gen:g,
+        rarest:sorted[0],
+        common:sorted[sorted.length-1],
+        avgScore:Math.round(gp.reduce((s,p)=>s+p.rarityScore,0)/gp.length),
+        avgGc:(gp.reduce((s,p)=>s+p.gc,0)/gp.length).toFixed(1),
+        avgCr:Math.round(gp.reduce((s,p)=>s+p.cr,0)/gp.length),
+        count:gp.length,
+        top5:sorted.slice(0,5),
+        bot5:sorted.slice(-5).reverse()
+      };
+    });
+    
+    /* ── Per-game: rarest Pokemon available in each game ── */
+    const byGameArr=GAMES.map((game,gi)=>{
+      const inGame=scored.filter(p=>p.gm[gi]==="1");
+      if(!inGame.length)return{game,rarest:null,common:null,count:0,avgScore:0};
+      const sorted=[...inGame].sort((a,b)=>b.rarityScore-a.rarityScore);
+      return{
+        game,
+        rarest:sorted[0],
+        common:sorted[sorted.length-1],
+        count:inGame.length,
+        avgScore:Math.round(inGame.reduce((s,p)=>s+p.rarityScore,0)/inGame.length),
+        top5:sorted.slice(0,5),
+        bot5:sorted.slice(-5).reverse()
+      };
+    });
+    
+    /* ── Distribution histogram ── */
+    const distBuckets=[0,10,20,30,40,50,60,70,80,90];
+    const dist=distBuckets.map(b=>({
+      bucket:`${b}-${b+9}`,
+      count:scored.filter(p=>p.rarityScore>=b&&p.rarityScore<b+10).length,
+      b
+    }));
+    
+    /* ── Filtered list for the table (respects gen/game filter) ── */
+    let tableData=scored;
+    if(rarityGen>0)tableData=tableData.filter(p=>p.g===rarityGen);
+    if(rarityGame){const gi=GAMES.indexOf(rarityGame);tableData=tableData.filter(p=>p.gm[gi]==="1")}
+    tableData=[...tableData].sort((a,b)=>b.rarityScore-a.rarityScore);
+    
+    return{byRarity,byCommon,byGen,byGame:byGameArr,dist,tableData,total:scored.length};
+  },[rarityGen,rarityGame]);
 
   /* ═══ FILTER BAR (shared across explorer tabs) ═══ */
   const filterBar=(<div className="filter-bar" style={{display:"flex",gap:5,flexWrap:"wrap",alignItems:"center",marginBottom:14,padding:12,borderRadius:10,background:"rgba(255,255,255,0.015)",border:"1px solid rgba(255,255,255,0.04)"}}>
@@ -264,8 +345,8 @@ export default function App(){
                 {th("rl","Role",85)}{th("cr","CR",28)}{th("gc","Games",38)}{th("ht","Ht",30)}{th("wt","Wt",38)}{th("gr","Growth",70)}
               </tr></thead>
               <tbody>{filtered.slice(0,200).map(p=>(
-                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:compare.includes(p.id)?"rgba(236,72,153,0.08)":"transparent",cursor:"pointer"}}>
-                  <td style={{padding:"4px 3px",textAlign:"center"}}><button onClick={(e)=>{e.stopPropagation();toggleCompare(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:compare.includes(p.id)?"#EC4899":"rgba(255,255,255,0.15)"}}>{compare.includes(p.id)?"★":"☆"}</button></td>
+                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",background:compare.includes(p.id)?"rgba(236,72,153,0.08)":favs.has(p.id)?"rgba(245,197,66,0.04)":"transparent",cursor:"pointer"}}>
+                  <td style={{padding:"4px 3px",textAlign:"center",whiteSpace:"nowrap"}}><button onClick={(e)=>{e.stopPropagation();toggleCompare(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:compare.includes(p.id)?"#EC4899":"rgba(255,255,255,0.15)"}}>{compare.includes(p.id)?"★":"☆"}</button><button onClick={(e)=>{e.stopPropagation();favs.toggle(p.id)}} title={favs.has(p.id)?"Unfavorite":"Favorite"} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:favs.has(p.id)?"#F5C542":"rgba(255,255,255,0.12)",marginLeft:2}}>{favs.has(p.id)?"★":"☆"}</button></td>
                   <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{p.id}</td>
                   <td style={{padding:"4px 3px",fontWeight:600,fontSize:10}}>{p.nm}</td>
                   <td style={{padding:"4px 2px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
@@ -375,8 +456,8 @@ export default function App(){
               <table style={{width:"100%",fontSize:9,borderCollapse:"collapse"}}>
                 <thead><tr>{th("nm","Name")}<th style={{padding:"5px",opacity:0.4,fontSize:8,background:"#0e0e18",position:"sticky",top:0}}>Type</th>{th("bst","BST")}{th("rl","Role")}{th("spe","Speed")}{th("wk","Weak")}{th("rs","Resist")}</tr></thead>
                 <tbody>{filtered.slice(0,100).map(p=>(
-                  <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",cursor:"pointer"}}>
-                    <td style={{padding:"4px 5px",fontWeight:600}}>{p.nm}</td>
+                  <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",cursor:"pointer",background:favs.has(p.id)?"rgba(245,197,66,0.04)":"transparent"}}>
+                    <td style={{padding:"4px 5px",fontWeight:600}}><button onClick={(e)=>{e.stopPropagation();favs.toggle(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:favs.has(p.id)?"#F5C542":"rgba(255,255,255,0.12)",marginRight:4}}>{favs.has(p.id)?"★":"☆"}</button>{p.nm}</td>
                     <td style={{padding:"4px 3px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
                     <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",fontWeight:700,color:p.bst>=600?"#F5C542":p.bst>=500?accent:"inherit"}}>{p.bst}</td>
                     <td style={{padding:"4px 3px",fontSize:8,opacity:0.5}}>{p.rl}</td>
@@ -391,6 +472,234 @@ export default function App(){
           {!gameF&&<div style={{textAlign:"center",padding:30,opacity:0.3}}>Select a game above to find team candidates</div>}
         </Card>
       </div>}
+
+      {/* ════════════════════════════════════════════════════ */}
+      {/* PHASE 4: RARITY ANALYSIS                              */}
+      {/* ════════════════════════════════════════════════════ */}
+
+      {phase===4&&tab==="rarity"&&<div>
+        {/* Hero stats row */}
+        <div className="g-5col" style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:14}}>
+          {[[rarity.byRarity[0]?.nm,"Rarest Overall","#EF4444",`Score: ${rarity.byRarity[0]?.rarityScore}`],
+            [rarity.byCommon[0]?.nm,"Most Common","#22C55E",`Score: ${rarity.byCommon[0]?.rarityScore}`],
+            [rarity.total,"Base Forms","#4ECDC4","Analyzed"],
+            [Math.round(rarity.byRarity.reduce((s,p)=>s+p.rarityScore,0)/rarity.total),"Avg Rarity","#8B5CF6","Score 0-100"],
+            [`${rarity.byRarity.filter(p=>p.gc<=2).length}`,"Ultra Rare","#F97316","≤2 games"]
+          ].map(([v,l,c,s])=>(
+            <Card key={l}><div style={{textAlign:"center"}}><div style={{fontSize:v&&String(v).length>12?13:20,fontWeight:900,color:c,fontFamily:"'JetBrains Mono',monospace",lineHeight:1.2}}>{v||"—"}</div><div style={{fontSize:8,opacity:0.4,marginTop:2}}>{l}</div><div style={{fontSize:7,opacity:0.2}}>{s}</div></div></Card>
+          ))}
+        </div>
+
+        {/* Filters for the rarity tab */}
+        <div style={{display:"flex",gap:5,flexWrap:"wrap",alignItems:"center",marginBottom:14,padding:10,borderRadius:10,background:"rgba(255,255,255,0.015)",border:"1px solid rgba(255,255,255,0.04)"}}>
+          <Sel value={rarityGen} onChange={v=>setRarityGen(+v)}><option value={0}>All Gens</option>{[1,2,3,4,5,6,7,8,9].map(g=><option key={g} value={g}>Gen {g}</option>)}</Sel>
+          <Sel value={rarityGame} onChange={setRarityGame}><option value="">All Games</option>{GAMES.map(g=><option key={g} value={g}>In {g}</option>)}</Sel>
+          <span style={{fontSize:9,opacity:0.3}}>{rarity.tableData.length} Pokémon · Rarity = (1−GameRate)×60 + (1−CatchRate)×40</span>
+        </div>
+
+        <div className="g-2col" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
+          {/* Rarity Distribution Histogram */}
+          <Card accent="#EF4444" title="Rarity Score Distribution" sub="Higher score = rarer Pokémon">
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={rarity.dist}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="bucket" tick={{fontSize:8,fill:"rgba(255,255,255,0.4)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
+                <Bar dataKey="count" radius={[4,4,0,0]}>{rarity.dist.map((d,i)=><Cell key={i} fill={d.b>=70?"#EF4444":d.b>=50?"#F97316":d.b>=30?"#EAB308":"#22C55E"}/>)}</Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </Card>
+
+          {/* Average Rarity by Generation */}
+          <Card accent="#8B5CF6" title="Avg Rarity Score by Generation" sub="Which gens have the rarest Pokémon?">
+            <ResponsiveContainer width="100%" height={220}>
+              <ComposedChart data={rarity.byGen}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:10,fill:"rgba(255,255,255,0.4)"}} tickFormatter={v=>`G${v}`}/><YAxis domain={[20,60]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
+                <Bar dataKey="avgScore" fill="#8B5CF633" name="Avg Score" radius={[4,4,0,0]}/><Line type="monotone" dataKey="avgScore" stroke="#8B5CF6" strokeWidth={2.5} dot={{r:4,fill:"#8B5CF6"}} name="Avg Rarity"/>
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Card>
+        </div>
+
+        {/* Rarest & Most Common Per Generation */}
+        <Card accent="#F5C542" title="Rarest & Most Common by Generation" sub="Top 1 per gen — base forms only, alt forms excluded">
+          <div className="g-9col" style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:6,marginBottom:4}}>
+            {rarity.byGen.map(g=>(
+              <div key={g.gen} style={{textAlign:"center",padding:8,borderRadius:8,background:"rgba(255,255,255,0.02)",border:"1px solid rgba(255,255,255,0.04)"}}>
+                <div style={{fontSize:9,opacity:0.4,marginBottom:4}}>Gen {g.gen}</div>
+                {g.rarest&&<div style={{marginBottom:6}}>
+                  <div style={{fontSize:7,color:"#EF4444",fontWeight:700}}>RAREST</div>
+                  <div style={{fontSize:9,fontWeight:800,lineHeight:1.2}}>{g.rarest.nm}</div>
+                  <div style={{fontSize:8,fontFamily:"'JetBrains Mono',monospace",color:"#EF4444"}}>{g.rarest.rarityScore}</div>
+                  <div style={{fontSize:7,opacity:0.3}}>{g.rarest.gc}/17 gm · cr:{g.rarest.cr}</div>
+                </div>}
+                {g.common&&<div>
+                  <div style={{fontSize:7,color:"#22C55E",fontWeight:700}}>COMMON</div>
+                  <div style={{fontSize:9,fontWeight:800,lineHeight:1.2}}>{g.common.nm}</div>
+                  <div style={{fontSize:8,fontFamily:"'JetBrains Mono',monospace",color:"#22C55E"}}>{g.common.rarityScore}</div>
+                  <div style={{fontSize:7,opacity:0.3}}>{g.common.gc}/17 gm · cr:{g.common.cr}</div>
+                </div>}
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Per-Game Rarity */}
+        <Card accent="#4ECDC4" title="Rarest & Most Common Per Game" sub="Which Pokémon are hardest/easiest to find in each game's dex?" style={{marginTop:12}}>
+          <div style={{overflowX:"auto"}}>
+            <table style={{width:"100%",fontSize:9,borderCollapse:"collapse"}}>
+              <thead><tr>{["Game","#","Avg Rarity","Rarest","Score","Gm","CR","Most Common","Score","Gm","CR"].map(h=><th key={h} style={{padding:"5px 4px",textAlign:"left",opacity:0.4,fontSize:8,background:"#0e0e18",position:"sticky",top:0}}>{h}</th>)}</tr></thead>
+              <tbody>{rarity.byGame.map(g=>(
+                <tr key={g.game} style={{borderBottom:"1px solid rgba(255,255,255,0.03)"}}>
+                  <td style={{padding:"5px 4px",fontWeight:700,color:accent}}>{g.game}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{g.count}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",color:g.avgScore>=45?"#EF4444":g.avgScore>=35?"#F97316":"#22C55E"}}>{g.avgScore}</td>
+                  <td style={{padding:"5px 4px",fontWeight:600}}>{g.rarest?.nm||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",color:"#EF4444"}}>{g.rarest?.rarityScore||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{g.rarest?.gc||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{g.rarest?.cr||"—"}</td>
+                  <td style={{padding:"5px 4px",fontWeight:600}}>{g.common?.nm||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",color:"#22C55E"}}>{g.common?.rarityScore||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{g.common?.gc||"—"}</td>
+                  <td style={{padding:"5px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{g.common?.cr||"—"}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+
+        {/* Average Game Count by Game (how selective is each game?) */}
+        <Card accent="#F97316" title="Game Selectivity" sub="Average rarity score of Pokémon available in each game — higher = pickier roster" style={{marginTop:12}}>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={rarity.byGame}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="game" tick={{fontSize:8,fill:"rgba(255,255,255,0.3)"}}/><YAxis domain={[25,55]} tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
+              <Bar dataKey="avgScore" name="Avg Rarity" radius={[4,4,0,0]}>{rarity.byGame.map((d,i)=><Cell key={i} fill={d.avgScore>=45?"#EF4444":d.avgScore>=38?"#F97316":d.avgScore>=32?"#EAB308":"#22C55E"}/>)}</Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </Card>
+
+        {/* Full ranked table */}
+        <Card accent="#EF4444" title={`Full Rarity Rankings${rarityGen>0?` — Gen ${rarityGen}`:""}${rarityGame?` — In ${rarityGame}`:""}`} sub={`${rarity.tableData.length} Pokémon sorted by rarity score`} style={{marginTop:12}}>
+          <div style={{maxHeight:450,overflow:"auto"}}>
+            <table style={{width:"100%",fontSize:9,borderCollapse:"collapse"}}>
+              <thead><tr>{["Rank","#","Name","Type","Gen","BST","Score","Games","CR","Role"].map(h=><th key={h} style={{padding:"5px 4px",textAlign:"left",opacity:0.4,fontSize:8,background:"#0e0e18",position:"sticky",top:0,zIndex:1}}>{h}</th>)}</tr></thead>
+              <tbody>{rarity.tableData.slice(0,150).map((p,i)=>(
+                <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",cursor:"pointer",background:favs.has(p.id)?"rgba(245,197,66,0.04)":"transparent"}}>
+                  <td style={{padding:"4px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{i+1}</td>
+                  <td style={{padding:"4px 4px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{p.id}</td>
+                  <td style={{padding:"4px 4px",fontWeight:600}}><button onClick={(e)=>{e.stopPropagation();favs.toggle(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:favs.has(p.id)?"#F5C542":"rgba(255,255,255,0.12)",marginRight:3}}>{favs.has(p.id)?"★":"☆"}</button>{p.nm}</td>
+                  <td style={{padding:"4px 3px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
+                  <td style={{padding:"4px 4px",opacity:0.4}}>{p.g}</td>
+                  <td style={{padding:"4px 4px",fontFamily:"'JetBrains Mono',monospace",color:p.bst>=600?"#F5C542":p.bst>=500?accent:"inherit"}}>{p.bst}</td>
+                  <td style={{padding:"4px 4px",fontWeight:700,fontFamily:"'JetBrains Mono',monospace",color:p.rarityScore>=70?"#EF4444":p.rarityScore>=50?"#F97316":p.rarityScore>=30?"#EAB308":"#22C55E"}}>{p.rarityScore}</td>
+                  <td style={{padding:"4px 4px",fontFamily:"'JetBrains Mono',monospace",color:p.gc<=3?"#EF4444":p.gc>=14?"#22C55E":"inherit",opacity:0.5}}>{p.gc}/17</td>
+                  <td style={{padding:"4px 4px",fontFamily:"'JetBrains Mono',monospace",color:p.cr<=10?"#EF4444":p.cr>=200?"#22C55E":"inherit",opacity:0.5}}>{p.cr}</td>
+                  <td style={{padding:"4px 4px",fontSize:8,opacity:0.4}}>{p.rl}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            {rarity.tableData.length>150&&<div style={{padding:10,textAlign:"center",fontSize:9,opacity:0.3}}>Showing 150 of {rarity.tableData.length}</div>}
+          </div>
+        </Card>
+      </div>}
+
+      {/* ════════════════════════════════════════════════════ */}
+      {/* PHASE 4: MY ROSTER                                    */}
+      {/* ════════════════════════════════════════════════════ */}
+
+      {phase===4&&tab==="favorites"&&(()=>{
+        /* Resolve all roster IDs to full Pokémon objects */
+        const rosterMons=favs.ids.map(id=>EX.find(x=>x.id===id)).filter(Boolean);
+        const rm=rosterMons.filter(p=>p.hp>0); /* Only those with real stats for averages */
+        const avg=(k)=>rm.length?Math.round(rm.reduce((s,p)=>s+p[k],0)/rm.length):0;
+        /* Type coverage */
+        const tCounts={};rm.forEach(p=>{tCounts[p.t1]=(tCounts[p.t1]||0)+1;if(p.t2)tCounts[p.t2]=(tCounts[p.t2]||0)+1});
+        const typeData=TYPES.map(t=>({type:t,count:tCounts[t]||0})).sort((a,b)=>b.count-a.count);
+        const coveredTypes=typeData.filter(t=>t.count>0).length;
+        /* Gen distribution */
+        const gCounts={};rm.forEach(p=>{gCounts[p.g]=(gCounts[p.g]||0)+1});
+        const genData=[1,2,3,4,5,6,7,8,9].map(g=>({gen:`G${g}`,count:gCounts[g]||0}));
+        /* Role distribution */
+        const rCounts={};rm.forEach(p=>{if(p.rl)rCounts[p.rl]=(rCounts[p.rl]||0)+1});
+        const roleData=Object.entries(rCounts).map(([r,c])=>({role:r,count:c})).sort((a,b)=>b.count-a.count);
+
+        return <div>
+          {/* Hero stats */}
+          <div className="stat-cards" style={{display:"grid",gridTemplateColumns:"repeat(8,1fr)",gap:8,marginBottom:14}}>
+            {[["Count",favs.count,"#F5C542"],["Avg BST",avg("bst"),"#EC4899"],["Avg HP",avg("hp"),"#EF4444"],["Avg Atk",avg("atk"),"#F97316"],["Avg Def",avg("def"),"#EAB308"],["Avg SpA",avg("spa"),"#3B82F6"],["Avg Spe",avg("spe"),"#8B5CF6"],[`${coveredTypes}/18`,0,"#4ECDC4"]].map(([l,v,c])=>(
+              <div key={l} style={{textAlign:"center",padding:8,borderRadius:8,background:"rgba(255,255,255,0.02)"}}>
+                <div className="stat-val" style={{fontSize:18,fontWeight:800,fontFamily:"'JetBrains Mono',monospace",color:c}}>{l==="Count"?favs.count:l.includes("/")?l:v}</div>
+                <div className="stat-lbl" style={{fontSize:8,opacity:0.3}}>{l==="Count"?"Pokémon":l.includes("/")?"Type Coverage":l}</div>
+              </div>
+            ))}
+          </div>
+
+          {favs.count===0?(
+            <Card accent="#F5C542" title="No Favorites Yet">
+              <div style={{textAlign:"center",padding:40}}>
+                <div style={{fontSize:32,marginBottom:12}}>◓</div>
+                <div style={{fontSize:12,opacity:0.4,marginBottom:8}}>Start starring your favorites!</div>
+                <div style={{fontSize:10,opacity:0.25,lineHeight:1.6}}>Click the ★ button on any Pokémon row in the Data Table, Team Finder, or Rarity tab to favorite it. Your favorites save automatically in your browser.</div>
+              </div>
+            </Card>
+          ):(
+            <div>
+              {/* Charts row */}
+              <div className="g-3col" style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,marginBottom:14}}>
+                {/* Type coverage chart */}
+                <Card accent="#4ECDC4" title="Type Coverage">
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={typeData.filter(t=>t.count>0)} layout="vertical"><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis type="number" tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><YAxis dataKey="type" type="category" width={50} tick={{fontSize:8,fill:"rgba(255,255,255,0.4)"}}/><Tooltip {...TT}/>
+                      <Bar dataKey="count" radius={[0,4,4,0]}>{typeData.filter(t=>t.count>0).map((d,i)=><Cell key={i} fill={TC[d.type]||"#555"}/>)}</Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Card>
+
+                {/* Gen distribution */}
+                <Card accent="#8B5CF6" title="Generation Spread">
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={genData}><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis dataKey="gen" tick={{fontSize:9,fill:"rgba(255,255,255,0.4)"}}/><YAxis tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><Tooltip {...TT}/>
+                      <Bar dataKey="count" radius={[4,4,0,0]}>{genData.map((d,i)=><Cell key={i} fill={GC9[i%9]}/>)}</Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Card>
+
+                {/* Role balance */}
+                <Card accent="#EC4899" title="Role Balance">
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={roleData} layout="vertical"><CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/><XAxis type="number" tick={{fontSize:9,fill:"rgba(255,255,255,0.3)"}}/><YAxis dataKey="role" type="category" width={75} tick={{fontSize:7,fill:"rgba(255,255,255,0.4)"}}/><Tooltip {...TT}/>
+                      <Bar dataKey="count" fill="#EC489966" radius={[0,4,4,0]}/>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Card>
+              </div>
+
+              {/* Action buttons */}
+              <div style={{display:"flex",gap:6,marginBottom:12}}>
+                <button onClick={()=>{if(window.confirm(`Clear all ${favs.count} Pokémon?`))favs.clear()}} style={{padding:"6px 14px",borderRadius:6,fontSize:10,fontWeight:600,cursor:"pointer",border:"1px solid rgba(239,68,68,0.3)",background:"rgba(239,68,68,0.08)",color:"#EF4444"}}>Clear Favorites</button>
+                <span style={{fontSize:9,opacity:0.25,display:"flex",alignItems:"center"}}>Saved in your browser · {favs.count} favorites</span>
+              </div>
+
+              {/* Full roster table */}
+              <Card accent="#F5C542" title={`${"★ Favorites"} (${favs.count})`}>
+                <div style={{maxHeight:450,overflow:"auto"}}>
+                  <table style={{width:"100%",fontSize:9,borderCollapse:"collapse"}}>
+                    <thead><tr>{["","#","Name","Type","Gen","BST","HP","Atk","Def","SpA","SpD","Spe","Role","Games"].map(h=><th key={h} style={{padding:"5px 3px",textAlign:"left",opacity:0.4,fontSize:8,background:"#0e0e18",position:"sticky",top:0,zIndex:1}}>{h}</th>)}</tr></thead>
+                    <tbody>{rosterMons.map(p=>(
+                      <tr key={p.id} onClick={()=>setDetailMon(p)} style={{borderBottom:"1px solid rgba(255,255,255,0.02)",cursor:"pointer"}}>
+                        <td style={{padding:"4px 3px"}}><button onClick={(e)=>{e.stopPropagation();favs.remove(p.id)}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:"#EF4444"}}>×</button></td>
+                        <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:0.3,fontSize:8}}>{p.id}</td>
+                        <td style={{padding:"4px 3px",fontWeight:600,fontSize:10}}>{p.nm}</td>
+                        <td style={{padding:"4px 2px"}}><TB type={p.t1}/>{p.t2&&<TB type={p.t2}/>}</td>
+                        <td style={{padding:"4px 3px",opacity:0.4,textAlign:"center"}}>{p.g}</td>
+                        <td style={{padding:"4px 3px",fontWeight:700,fontFamily:"'JetBrains Mono',monospace",color:p.bst>=600?"#F5C542":p.bst>=500?"#4ECDC4":"rgba(255,255,255,0.6)"}}>{p.bst}</td>
+                        {["hp","atk","def","spa","spd","spe"].map(s=><td key={s} style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:p[s]>0?0.5:0.15,fontSize:9}}>{p[s]||"-"}</td>)}
+                        <td style={{padding:"4px 3px",fontSize:8,opacity:0.5}}>{p.rl}</td>
+                        <td style={{padding:"4px 3px",fontFamily:"'JetBrains Mono',monospace",opacity:0.4}}>{p.gc}/17</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </Card>
+            </div>
+          )}
+        </div>;
+      })()}
 
       {/* ════════════════════════════════════════════════════ */}
       {/* PHASE 1: DESIGN PATTERNS                              */}
@@ -700,6 +1009,12 @@ export default function App(){
       {phase===5&&<div style={{margin:"-16px -24px",height:"calc(100vh - 85px)"}}><TeamAnalyzer/></div>}
              </div>
 
+      <FavoritesBadge
+        favs={favs}
+        allPokemon={EX}
+        onViewFull={()=>{setPhase(4);setTab("favorites")}}
+        onClickPokemon={(p)=>setDetailMon(p)}
+      />
       <PokemonDetail pokemon={detailMon} onClose={()=>setDetailMon(null)} />
     </div>
   );
